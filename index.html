@@ -468,8 +468,15 @@ input::-webkit-inner-spin-button{opacity:.5}
     <div class="section-title">📦 Produtos</div>
     <div class="prod-header"><span>Produto</span><span>Valor Unit.</span><span>Qtd</span><span></span></div>
     <div id="c_produtos"></div>
-    <div class="actions">
+    <div class="actions" style="flex-wrap:wrap;gap:10px;align-items:center">
       <button class="btn-add" onclick="addProd('c')">+ Adicionar Produto</button>
+      <div class="opt-group" style="margin:0">
+        <span class="opt-group-label">Com mais de um produto</span>
+        <div class="seg" id="c_soma_opts">
+          <button class="seg-opt sel" data-v="somar" onclick="setSomaC(false)">Somar tudo</button>
+          <button class="seg-opt" data-v="opcoes" onclick="setSomaC(true)">São opções (não somar)</button>
+        </div>
+      </div>
     </div>
   </div>
   <!-- 2. CONDIÇÕES -->
@@ -942,7 +949,12 @@ function updateCondChips(s21){
   if(h)h.textContent='Clique nas condições para ligar/desligar. Vale para a imagem, o texto e o impresso.'+(s21?'':' (21x liberado a partir de '+R$(CFG.min21)+')');
 }
 
+var C_OPC=false;
+function esc(x){return String(x==null?'':x).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function setSomaC(v){C_OPC=v;document.querySelectorAll('#c_soma_opts .seg-opt').forEach(function(b){b.classList.toggle('sel',b.getAttribute('data-v')===(v?'opcoes':'somar'));});calcCartao();}
 function calcCartao(){
+  var itensOp=prods.c.filter(function(p){return p.valor*(p.qtd||1)>0;});
+  if(C_OPC&&itensOp.length>=2)return calcCartaoOpcoes(itensOp);
   var total=getTotal('c');
   var dv=CFG.dVista/100, d6=CFG.d6/100, d12=CFG.d12/100;
   var fr=freteV('c');   // frete sem desconto, somado e dividido nas parcelas
@@ -1069,6 +1081,90 @@ function listaB(todos,n){
   return todos.filter(function(x){return x.i===n;});}
 // ===== IMAGEM DO ORÇAMENTO (boleto e cartão) — desenhada no navegador, sem nada externo =====
 // cfg: {t, titulo, total, fr, notaFrete, heads:[...], al:[...], cols:[...], rows:[[...]], destaque:bool}
+// ===== MODO "SÃO OPÇÕES": cada produto vira uma proposta separada, sem somar =====
+function calcCartaoOpcoes(itens){
+  var dv=CFG.dVista/100,d6=CFG.d6/100,d12=CFG.d12/100,fr=freteV('c');
+  var vend=document.getElementById('vendNome').value.trim(),cel=document.getElementById('vendCel').value.trim();
+  var eMsg=document.getElementById('c_ent_msg');eMsg.style.color='';eMsg.textContent=(parseFloat(document.getElementById('c_entrada').value)||0)>0?'entrada não vale no modo "São opções"':'';
+  updateCondChips(itens.some(function(p){return p.valor*(p.qtd||1)>=CFG.min21;}));
+  var grupos=itens.map(function(p,i){var q=p.qtd||1,v=p.valor*q,s21=v>=CFG.min21;
+    var vV=Math.ceil(v*(1-dv)+fr),p6=Math.ceil((v*(1-d6)+fr)/6),p12=Math.ceil((v*(1-d12)+fr)/12),p21=Math.floor((v+fr)/21);
+    var rows=[];
+    if(C_SHOW.v)rows.push(['À vista / PIX','À vista',R$(vV)]);
+    if(C_SHOW['6'])rows.push(['6x no cartão','6x de '+R$(p6),R$(p6*6)]);
+    if(C_SHOW['12'])rows.push(['12x no cartão','12x de '+R$(p12),R$(p12*12)]);
+    if(C_SHOW['21']&&s21)rows.push(['21x no cartão','21x de '+R$(p21),R$(p21*21)]);
+    var cond={v:{m:R$(vV),s:'à vista / PIX'},'6':{m:R$(p6*6),s:'6x de '+R$(p6)},'12':{m:R$(p12*12),s:'12x de '+R$(p12)},'21':s21?{m:R$(p21*21),s:'21x de '+R$(p21)}:null};
+    return {n:i+1,nome:(q>1?q+'× ':'')+(p.nome||'Produto '+(i+1)),valor:v,unit:q>1?q+' × '+R$(p.valor):'',rows:rows,cond:cond};});
+  // texto
+  var msg='*Segue o orçamento com '+grupos.length+' opções:*';
+  if(vend){msg+='\n_Vendedor: '+vend;if(cel)msg+=' | '+cel;msg+='_';}
+  grupos.forEach(function(g){msg+='\n\n*Opção '+g.n+' — '+g.nome+'*'+(g.unit?' ('+g.unit+')':'')+'\n💰 '+R$(g.valor);
+    g.rows.forEach(function(r){msg+='\n* *'+r[0]+':* '+(r[1]==='À vista'?r[2]:r[1]+'  (Total: '+r[2]+')');});});
+  msg+=extrasStr('c');setMsg('c_msg',msg);updatePrintFrete('c');
+  // impresso: tabela por opção, sem total
+  document.getElementById('c_kpis').innerHTML='';
+  var th='<thead><tr><th style="text-align:left">Opção</th><th>Valor</th><th>Condições</th></tr></thead><tbody>';
+  grupos.forEach(function(g){th+='<tr><td style="text-align:left"><b>Opção '+g.n+'</b> — '+esc(g.nome)+'</td><td>'+R$(g.valor)+'</td><td style="text-align:left">'+g.rows.map(function(r){return r[0]+': '+(r[1]==='À vista'?r[2]:r[1]+' (total '+r[2]+')');}).join('<br>')+'</td></tr>';});
+  document.getElementById('c_resumo').innerHTML=th+'</tbody>';
+  renderImg('c',function(){return desenharOpcoes(grupos,fr);});
+}
+function desenharOpcoes(grupos,fr){
+  // linhas = opções (produtos); colunas = formas de pagamento
+  var cli=(document.getElementById('cliNome').value||'').trim(),vend=(document.getElementById('vendNome').value||'').trim(),cel=(document.getElementById('vendCel').value||'').trim();
+  var val=((document.getElementById('printValidade')||{}).textContent||'').trim();
+  var ex=[];if(OPTS.c.frete)ex.push('🚚 '+freteTxt('c'));if(OPTS.c.entrega)ex.push('📦 '+OPT_TXT.entrega[OPTS.c.entrega]);
+  var conds=[['v','À vista / PIX'],['6','6x no cartão'],['12','12x no cartão'],['21','21x no cartão']].filter(function(c){return C_SHOW[c[0]]&&grupos.some(function(g){return g.cond[c[0]];});});
+  var pad=30,S=2,F='Arial, Helvetica, sans-serif',nK=conds.length,cW=nK>=4?140:nK===3?160:180,prodW=Math.max(230,760-2*pad-cW*nK),W=Math.max(760,2*pad+prodW+cW*nK);
+  var mc=document.createElement('canvas').getContext('2d');mc.font='bold 14px '+F;
+  function quebra(t,max){var ws=String(t).split(/\s+/),ls=[],cur='';ws.forEach(function(w){var tt=cur?cur+' '+w:w;if(mc.measureText(tt).width<=max||!cur)cur=tt;else{ls.push(cur);cur=w;}});if(cur)ls.push(cur);
+    if(ls.length>3){ls=ls.slice(0,3);while(ls[2].length>3&&mc.measureText(ls[2]+'…').width>max)ls[2]=ls[2].slice(0,-1);ls[2]+='…';}return ls;}
+  grupos.forEach(function(g){g.ls=quebra(g.nome,prodW-28);g.h=Math.max(70,58+g.ls.length*18+(g.unit?16:0));});
+  var headH=42;
+  var fotos=(imgs.c||[]).map(function(s_){return FOTO_OBJ[s_];}).filter(Boolean).slice(0,3),fotoH=fotos.length===1?300:fotos.length?220:0;
+  var H=150+(cli?22:0)+(fotoH?fotoH+20:0)+headH+grupos.reduce(function(a,g){return a+g.h;},0)+(ex.length?44:16)+72;
+  var cv=document.createElement('canvas');cv.width=W*S;cv.height=H*S;var g=cv.getContext('2d');g.scale(S,S);
+  function txt(s_,x,y,size,cor,peso,al){g.font=(peso||'normal')+' '+size+'px '+F;g.fillStyle=cor||'#0f172a';g.textAlign=al||'left';g.textBaseline='alphabetic';g.fillText(s_,x,y);}
+  g.fillStyle='#fff';g.fillRect(0,0,W,H);
+  var y=pad,tx=pad;
+  if(LOGO_IMG){var lh=52,lw=LOGO_IMG.width*lh/LOGO_IMG.height;g.drawImage(LOGO_IMG,pad,y,lw,lh);tx=pad+lw+16;}
+  txt('Peso Certo Equipamentos Comerciais',tx,y+22,17,'#0f2a4a','bold');
+  txt('Av. Presidente Kennedy, 3172 — Ano Bom, Barra Mansa/RJ',tx,y+40,11,'#555');
+  txt('pesocertoequipamentos.com.br · (24) 3323-5328',tx,y+54,11,'#555');
+  txt(new Date().toLocaleDateString('pt-BR'),W-pad,y+22,11,'#555',null,'right');
+  if(val&&val!=='—'&&!/não informada/i.test(val))txt('Validade: '+val,W-pad,y+38,11,'#c00',null,'right');
+  y+=68;g.fillStyle='#6DB6D9';g.fillRect(pad,y,W-2*pad,3);y+=36;
+  txt('Opções de orçamento',pad,y,22,'#0f2a4a','bold');
+  if(cli){y+=22;txt('Para: '+cli,pad,y,13,'#555','bold');}
+  y+=16;
+  if(fotos.length){y+=8;var gap=12,bw=(W-2*pad-gap*(fotos.length-1))/fotos.length;
+    fotos.forEach(function(im,k){var bx=pad+k*(bw+gap);g.save();g.beginPath();if(g.roundRect)g.roundRect(bx,y,bw,fotoH,10);else g.rect(bx,y,bw,fotoH);g.fillStyle='#f3f6fb';g.fill();g.clip();
+      var sc=Math.min(bw/im.width,fotoH/im.height),iw=im.width*sc,ih=im.height*sc;g.drawImage(im,bx+(bw-iw)/2,y+(fotoH-ih)/2,iw,ih);g.restore();});
+    y+=fotoH+12;}
+  var x0=pad,tw=prodW+cW*nK,y0=y;
+  g.fillStyle='#0f2a4a';g.fillRect(x0,y,tw,headH);
+  txt('Produto',x0+14,y+27,13,'#fff','bold');
+  conds.forEach(function(c,k){txt(c[1],x0+prodW+k*cW+cW/2,y+27,13,'#fff','bold','center');});
+  y+=headH;
+  grupos.forEach(function(gr,r){var h=gr.h;g.fillStyle=r%2?'#f6f9fc':'#fff';g.fillRect(x0,y,tw,h);
+    txt('OPÇÃO '+gr.n,x0+14,y+20,11,'#2b7bb9','bold');
+    gr.ls.forEach(function(l,m){txt(l,x0+14,y+38+m*18,14,'#0f2a4a','bold');});
+    var yb=y+38+gr.ls.length*18;
+    if(gr.unit){txt(gr.unit,x0+14,yb,11,'#64748b');yb+=16;}
+    txt(R$(gr.valor),x0+14,yb+4,14,'#1f2937');
+    conds.forEach(function(c,k){var cx=x0+prodW+k*cW,cc=gr.cond[c[0]],my=y+h/2;
+      g.fillStyle='#e5ebf3';g.fillRect(cx,y+8,1,h-16);
+      if(!cc){txt('—',cx+cW/2,my+5,14,'#94a3b8',null,'center');return;}
+      txt(cc.m,cx+cW/2,my-2,14,'#0f172a','bold','center');
+      txt(c[0]==='v'?'':cc.s,cx+cW/2,my+16,12,'#64748b',null,'center');});
+    g.fillStyle='#e5ebf3';g.fillRect(x0,y+h-1,tw,1);
+    y+=h;});
+  g.strokeStyle='#dde4f0';g.lineWidth=1;g.strokeRect(x0+.5,y0+.5,tw-1,y-y0-1);
+  if(ex.length){y+=34;txt(ex.join('   ·   '),pad,y,14,'#15803d','bold');}else y+=10;
+  y+=20;g.fillStyle='#dde4f0';g.fillRect(pad,y,W-2*pad,1);y+=26;
+  txt(vend?'Vendedor: '+vend+(cel?' · '+cel:''):'Fale com a gente: (24) 3323-5328',pad,y,13,'#1f2937','bold');
+  return cv;
+}
 function desenharOrc(cfg){
   var t=cfg.t,total=cfg.total,frI=cfg.fr||0,rows=cfg.rows;
   var cli=(document.getElementById('cliNome').value||'').trim(),vend=(document.getElementById('vendNome').value||'').trim(),cel=(document.getElementById('vendCel').value||'').trim();
