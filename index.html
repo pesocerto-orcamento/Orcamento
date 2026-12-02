@@ -278,6 +278,9 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
 .snap-acts button{border:1px solid #cbd5e1;background:#fff;border-radius:8px;padding:9px 14px;font:700 13px Arial,sans-serif;cursor:pointer;color:#0f2a4a}
 .snap-acts button.pri{background:#16a34a;border-color:#16a34a;color:#fff}
 .esc-box{display:none}
+.cli-regra{font-size:11px;font-weight:700;color:#c26a05;margin-left:6px}
+.bol-tbl .venc{display:block;font-size:11px;font-weight:400;color:#64748b;margin-top:2px}
+.esc-venc{margin-top:6px;font-size:12px;color:#555}
 .frete-val{display:none;align-items:center;gap:4px;background:var(--card);border:1px solid var(--green);border-radius:8px;padding:2px 8px}
 .frete-val span{font-size:12px;font-weight:700;color:var(--text2)}
 .frete-val input{width:90px;border:none;background:transparent;font:700 13px inherit;color:var(--text);padding:5px 0;outline:none}
@@ -567,6 +570,14 @@ input::-webkit-inner-spin-button{opacity:.5}
     <div class="section-title" id="b_cond_title">📋 Opções de Pagamento no Boleto</div>
     <div class="b-ctrl no-print">
       <div class="opt-group">
+        <span class="opt-group-label">👤 Cliente</span>
+        <div class="seg" id="b_cli_opts">
+          <button class="seg-opt sel" data-v="novo" onclick="setCliB('novo')">Novo</button>
+          <button class="seg-opt" data-v="antigo" onclick="setCliB('antigo')">Antigo</button>
+        </div>
+        <span class="cli-regra" id="b_cli_regra"></span>
+      </div>
+      <div class="opt-group">
         <span class="opt-group-label">Mostrar ao cliente</span>
         <div class="seg" id="b_modo_opts">
           <button class="seg-opt sel" data-v="uma" onclick="setModoB('uma')">Só a escolhida</button>
@@ -576,8 +587,8 @@ input::-webkit-inner-spin-button{opacity:.5}
       </div>
       <div class="ent" id="b_entrada_field">
         <span class="opt-group-label">💵 Entrada</span>
-        <input type="number" id="b_entrada" value="25" min="25" max="100" step="5" oninput="calcBoleto()"><span class="opt-group-label">%</span>
-        <span class="field-error-msg" id="b_entrada_error">mínimo 25%</span>
+        <input type="number" id="b_entrada" value="30" min="30" max="100" step="5" oninput="calcBoleto()"><span class="opt-group-label">%</span>
+        <span class="field-error-msg" id="b_entrada_error">mínimo <span class="b_entmin_txt">25</span>%</span>
       </div>
       <div class="opt-group">
         <span class="opt-group-label">🚚 Frete</span>
@@ -599,7 +610,7 @@ input::-webkit-inner-spin-button{opacity:.5}
       </div>
       <div class="cond-hint" id="b_modo_hint" style="margin:0;width:100%">Clique numa linha da tabela para escolher o plano.</div>
     </div>
-    <div class="error-banner" id="boleto_error_banner">🚫 Entrada abaixo de 25% não é permitida.</div>
+    <div class="error-banner" id="boleto_error_banner">🚫 Entrada abaixo de <span class="b_entmin_txt">25</span>% não é permitida.</div>
     <select id="b_parcelas" onchange="calcBoleto()" style="display:none">
       <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
       <option value="5">5</option><option value="6">6</option><option value="7" selected>7</option>
@@ -729,6 +740,8 @@ var CFG = {
   dVista: 18.5, dEntrada: 15, d6: 12, d12: 8, min21: 5000,
   b: {1:17, 2:15, 3:14, 4:11, 5:10, 6:9, 7:8},
   entMin: 25, kDesc: 15, kEnt: 25, kMaxParc: 4,
+  // política do boleto: cliente novo só até 4x e com entrada mínima de 30%; boletos a cada 28 dias
+  entMinNovo: 30, maxParcNovo: 4, diasBoleto: 28,
   // DRE — os custos reais ficam na planilha (aba "Config Orçamento") e só chegam aqui depois do PIN da Gestão
   cmv: 0, comissao: 0, taxa6: 0, taxa12: 0, taxa21: 0, taxaBol: 0, frete: 0, outrosCustos: 0
 };
@@ -1060,18 +1073,28 @@ function calcCartao(){
       heads:['Condição','Parcelas','Total'],al:['left','center','right'],cols:[pad+12,pad+400,W-pad-12],rows:rowsC.map(function(r){return [r[0],r[2],r[3]];})});});
 }
 
-var B_MODO='uma',B_SET={},B_CANVAS=null,LOGO_IMG=null;
+var B_MODO='uma',B_SET={},B_CANVAS=null,LOGO_IMG=null,B_CLI='novo';
+// ===== POLÍTICA DO BOLETO: cliente novo x antigo + vencimentos a cada 28 dias =====
+function entMinB(){return B_CLI==='novo'?Math.max(CFG.entMinNovo,CFG.entMin):CFG.entMin;}
+function planoOkB(i){return B_CLI!=='novo'||(i>=2&&i<=CFG.maxParcNovo);}   // cliente novo: sem 30 dias sem entrada, até 4x
+function vencDias(np){var d=[];for(var k=1;k<=np;k++)d.push(k*CFG.diasBoleto);return d;}
+function vencTxt(np){var d=vencDias(np);return d.length>1?d.slice(0,-1).join(', ')+' e '+d[d.length-1]+' dias':d[0]+' dias';}
+function setCliB(v){B_CLI=v;document.querySelectorAll('#b_cli_opts .seg-opt').forEach(function(b){b.classList.toggle('sel',b.getAttribute('data-v')===v);});
+  var e=document.getElementById('b_entrada'),ev=parseFloat(e.value)||0;if(v==='novo'&&ev<entMinB())e.value=entMinB();else if(v==='antigo'&&ev===CFG.entMinNovo)e.value=CFG.entMin;
+  Object.keys(B_SET).forEach(function(k){if(!planoOkB(+k))delete B_SET[k];});
+  calcBoleto();}
 (function(){var src=(document.querySelector('.header img')||{}).src;if(!src)return;var im=new Image();im.onload=function(){LOGO_IMG=im;try{calcBoleto();}catch(e){}try{calcCartao();}catch(e){}};im.src=src;})();
 function setModoB(m){B_MODO=m;document.querySelectorAll('#b_modo_opts .seg-opt').forEach(function(b){b.classList.toggle('sel',b.getAttribute('data-v')===m);});
   var t=document.getElementById('tab-boleto');['uma','varias','todas'].forEach(function(k){t.classList.toggle('modo-'+k,k===m);});
   if(m==='varias'&&!Object.keys(B_SET).length)B_SET[parseInt(document.getElementById('b_parcelas').value)||1]=1;
-  document.getElementById('b_modo_hint').textContent=m==='varias'?'Marque na tabela as opções que quer mostrar ao cliente.':m==='todas'?'O cliente recebe os 7 planos. Clique numa linha para definir o plano dos cartões de cima.':'Clique numa linha da tabela "Condições de Pagamento" para escolher o plano.';
+  document.getElementById('b_modo_hint').textContent=m==='varias'?'Marque na tabela as opções que quer mostrar ao cliente.':m==='todas'?'O cliente recebe todos os planos liberados. Clique numa linha para definir o plano dos cartões de cima.':'Clique numa linha da tabela "Condições de Pagamento" para escolher o plano.';
   calcBoleto();}
 function escolherPlanoB(i){
   if(B_MODO==='varias'){if(B_SET[i])delete B_SET[i];else B_SET[i]=1;return calcBoleto();}
-  var s=document.getElementById('b_parcelas');s.value=String(i);if(i>1){var e=document.getElementById('b_entrada');if((parseFloat(e.value)||0)<CFG.entMin)e.value=CFG.entMin;}calcBoleto();}
+  if(!planoOkB(i))return;
+  var s=document.getElementById('b_parcelas');s.value=String(i);if(i>1){var e=document.getElementById('b_entrada');if((parseFloat(e.value)||0)<entMinB())e.value=entMinB();}calcBoleto();}
 function planosB(total,pe){var out=[],maxN=Object.keys(CFG.b).length,fr=freteV('b');
-  for(var i=1;i<=maxN;i++){var d=(CFG.b[i]||0)/100,vf=total-total*d,eb=i===1?0:Math.floor(total*pe),np=i===1?1:i-1,p=Math.round((vf-eb)/np);
+  for(var i=1;i<=maxN;i++){if(!planoOkB(i))continue;var d=(CFG.b[i]||0)/100,vf=total-total*d,eb=i===1?0:Math.floor(total*pe),np=i===1?1:i-1,p=Math.round((vf-eb)/np);
     // frete sem desconto: no 30 dias soma no pagamento único; nos parcelados soma na entrada
     out.push({i:i,plano:i===1?'30 dias':i+'x boleto',desc:CFG.b[i]||0,dval:total*d,vf:vf+(i===1?fr:0),et:i===1?0:eb+fr,np:np,p:p,tot:i===1?vf+fr:eb+fr+p*np});}
   return out;}
@@ -1226,7 +1249,7 @@ function desenharOrc(cfg){
       txt(c,cols[m],y+29,(m===0||m===r.length-1)?15:14,cor,peso,al[m]);});
     y+=46;});
   g.strokeStyle='#dde4f0';g.lineWidth=1;g.strokeRect(pad+.5,y0+.5,tw-1,y-y0-1);
-  if(cfg.rodape){y+=28;txt(cfg.rodape,pad,y,13,'#1f2937','bold');}
+  if(cfg.rodape){y+=28;if(cfg.rodapeLeve)txt('🗓️ '+cfg.rodape,pad,y,12,'#64748b');else txt(cfg.rodape,pad,y,13,'#1f2937','bold');}
   if(ex.length){y+=34;txt(ex.join('   ·   '),pad,y,14,'#15803d','bold');}else y+=10;
   y+=20;g.fillStyle='#dde4f0';g.fillRect(pad,y,W-2*pad,1);y+=26;
   txt(vend?'Vendedor: '+vend+(cel?' · '+cel:''):'Fale com a gente: (24) 3323-5328',pad,y,13,'#1f2937','bold');
@@ -1235,7 +1258,8 @@ function desenharOrc(cfg){
 function desenharBoleto(lista,total){
   var fr=freteV('b'),pad=30,W=760;
   return desenharOrc({t:'b',titulo:lista.length===1?'Condição de pagamento no boleto':'Opções de pagamento no boleto',total:total,fr:fr,
-    notaFrete:'Formas de pagamento no boleto (frete cobrado na entrada):',destaque:true,
+    notaFrete:'Formas de pagamento no boleto (frete cobrado na entrada):',destaque:true,rodapeLeve:true,
+    rodape:lista.length===1?(lista[0].i>1?'Vencimentos dos boletos: '+vencTxt(lista[0].np)+' após a entrada':''):(lista.some(function(x){return x.i>1;})?'Boletos com vencimento a cada '+CFG.diasBoleto+' dias após a entrada ('+vencDias(3).join(', ')+'…)':''),
     heads:['Plano',fr?'Entrada + frete':'Entrada','Parcelas','Total'],al:['left','center','center','right'],
     cols:[pad+12,pad+270,pad+460,W-pad-12],
     rows:lista.map(function(x){return [x.plano,x.i===1?'—':R$(x.et),x.i===1?'1x de '+R$(x.vf):x.np+'x de '+R$(x.p),R$(x.tot)];})});
@@ -1280,6 +1304,11 @@ function calcBoleto(){
   var vend=document.getElementById('vendNome').value.trim();
   var cel=document.getElementById('vendCel').value.trim();
   var n=parseInt(document.getElementById('b_parcelas').value)||1;
+  if(!planoOkB(n)){n=n<2?2:CFG.maxParcNovo;document.getElementById('b_parcelas').value=String(n);}
+  var EMIN=entMinB();
+  document.querySelectorAll('.b_entmin_txt').forEach(function(x){x.textContent=EMIN;});
+  document.getElementById('b_entrada').min=EMIN;
+  document.getElementById('b_cli_regra').textContent=B_CLI==='novo'?'até '+CFG.maxParcNovo+'x · entrada mín. '+EMIN+'%':'';
   var pctE=parseFloat(document.getElementById('b_entrada').value);
   var eF=document.getElementById('b_entrada_field'),eI=document.getElementById('b_entrada');
   var eE=document.getElementById('b_entrada_error'),ban=document.getElementById('boleto_error_banner'),mE=document.getElementById('b_msg');
@@ -1289,10 +1318,10 @@ function calcBoleto(){
     eF.classList.remove('error');eI.classList.remove('input-error');eE.classList.remove('show');ban.classList.remove('show');mE.classList.remove('disabled');
   } else {
     eI.disabled=false;
-    if(pctE<CFG.entMin){
+    if(!(pctE>=EMIN)){
       eF.classList.add('error');eI.classList.add('input-error');eE.classList.add('show');ban.classList.add('show');mE.classList.add('disabled');
-      document.getElementById('b_kpis').innerHTML='<div class="kpi" style="grid-column:1/-1;border-color:rgba(239,68,68,.3)"><div class="kpi-label" style="color:var(--red)">⚠️ Erro</div><div class="kpi-val c-red" style="font-size:14px">Entrada mínima '+CFG.entMin+'%</div></div>';
-      setMsg('b_msg','⚠️ Ajuste para mínimo '+CFG.entMin+'%.');
+      document.getElementById('b_kpis').innerHTML='<div class="kpi" style="grid-column:1/-1;border-color:rgba(239,68,68,.3)"><div class="kpi-label" style="color:var(--red)">⚠️ Erro</div><div class="kpi-val c-red" style="font-size:14px">Entrada mínima '+EMIN+'%'+(B_CLI==='novo'?' (cliente novo)':'')+'</div></div>';
+      setMsg('b_msg','⚠️ Ajuste para mínimo '+EMIN+'%.');
       renderImgB([],0);
       return;
     }
@@ -1300,7 +1329,7 @@ function calcBoleto(){
   }
 
   var pe=pctE/100;
-  var peTab=n===1?Math.max(CFG.entMin,parseFloat(eI.value)||CFG.entMin)/100:pe;
+  var peTab=n===1?Math.max(EMIN,parseFloat(eI.value)||EMIN)/100:pe;
   var fr=freteV('b');   // na tabela/mensagem de todas as opções, 30 dias não zera a entrada dos outros planos
   var desc=(CFG.b[n]||0)/100;
   var dv=total*desc;
@@ -1331,7 +1360,7 @@ function calcBoleto(){
   if(fr)msgB+='🚚 *Frete:* '+R$(fr)+(n>1?' (cobrado na entrada)':'')+'\n';
   msgB+='\n✅ *'+(n===1?'Boleto para 30 dias':n+'x no boleto')+'* — total '+R$(totalEfetivo)+'\n';
   if(n===1)msgB+='\n📌 *Pagamento em 30 dias:* '+R$(fin+fr);
-  else msgB+='\n📌 *Entrada:* '+R$(ent+fr)+'\n📌 *'+nP+' parcela'+(nP>1?'s':'')+' de:* '+R$(Math.round(parc));
+  else msgB+='\n📌 *Entrada:* '+R$(ent+fr)+'\n📌 *'+nP+' parcela'+(nP>1?'s':'')+' de:* '+R$(Math.round(parc))+'\n_Vencimentos: '+vencTxt(nP)+' após a entrada._';
   var todosB=planosB(total,peTab),listaMsg=listaB(todosB,n);
   if(B_MODO!=='uma'&&listaMsg.length>1){
     msgB='*Opções de pagamento no Boleto* 📑';
@@ -1340,6 +1369,7 @@ function calcBoleto(){
     listaMsg.forEach(function(x){
       msgB+='\n📌 *'+x.plano+'*: '+(x.i===1?R$(x.vf)+' em 30 dias':'entrada '+R$(x.et)+' + '+x.np+'x de '+R$(x.p))+' → total '+R$(x.tot);
     });
+    if(listaMsg.some(function(x){return x.i>1;}))msgB+='\n\n_Boletos com vencimento a cada '+CFG.diasBoleto+' dias após a entrada ('+vencDias(3).join(', ')+'…)._';
   }
   msgB+=extrasStr('b');
   setMsg('b_msg',msgB);
@@ -1347,6 +1377,7 @@ function calcBoleto(){
     +'<div class="esc-plano">'+(n===1?'Boleto para 30 dias':n+'x no boleto')+'</div>'
     +'<div class="esc-linhas">'+(n===1?'<div>Pagamento único de <b>'+R$(fin+fr)+'</b></div><div>sem entrada</div>'
       :'<div>Entrada de <b>'+R$(entReal)+'</b></div><div>+ '+nP+' parcela'+(nP>1?'s':'')+' de <b>'+R$(parcReal)+'</b></div>')+'</div>'
+    +(n>1?'<div class="esc-venc">Vencimentos dos boletos: '+vencTxt(nP)+' após a entrada</div>':'')
     +'<div class="esc-tot">Total: <b>'+R$(totalEfetivo)+'</b><span>'+(fr?'Inclui frete de '+R$(fr)+(n>1?' (cobrado na entrada)':''):'')+'</span></div>'
     +((OPTS.b.frete||OPTS.b.entrega)?'<div class="esc-ex">'+[OPTS.b.frete?'🚚 '+freteTxt('b'):'',OPTS.b.entrega?'📦 '+OPT_TXT.entrega[OPTS.b.entrega]:''].filter(String).join(' &nbsp;·&nbsp; ')+'</div>':'');
   document.getElementById('b_cond_title').textContent=B_MODO==='uma'?'📋 Condições de Pagamento — Boleto':'📋 Opções de Pagamento no Boleto';
@@ -1375,7 +1406,7 @@ function calcBoleto(){
       +'<td class="pl"><span class="rd"></span><span class="ck"></span>'+x.plano+(isSel?'<span class="sel-badge">✓ Escolhida</span>':'')+'</td>'
       +'<td class="ds">'+pct(x.desc)+'</td>'
       +'<td>'+(x.i===1?'—':R$(x.et))+'</td>'
-      +'<td class="pc">'+(x.i===1?'1x de '+R$(x.vf):x.np+'x de '+R$(x.p))+'</td>'
+      +'<td class="pc">'+(x.i===1?'1x de '+R$(x.vf):x.np+'x de '+R$(x.p)+'<span class="venc">'+vencDias(x.np).join(' / ')+' dias</span>')+'</td>'
       +'<td class="r tt">'+R$(x.tot)+'</td></tr>';});
   th+='</tbody>';
   document.getElementById('descTable').innerHTML=th;
@@ -1387,7 +1418,7 @@ function calcBoleto(){
       var diff=Math.abs(fin-totalEfetivo);
       notaEl.innerHTML='* "Total" = entrada + parcelas arredondadas (só você vê esta nota). '+(diff>0?'Diferença de '+R$(diff)+' em relação ao valor com desconto por arredondamento das parcelas.':'Sem diferença de arredondamento.');
     } else {
-      notaEl.innerHTML='* Pagamento único em 30 dias, sem entrada.';
+      notaEl.innerHTML='* Pagamento único em 30 dias, sem entrada (não disponível para cliente novo).';
     }
   }
 }
