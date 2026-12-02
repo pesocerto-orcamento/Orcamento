@@ -691,7 +691,7 @@ input::-webkit-inner-spin-button{opacity:.5}
         <div class="admin-section">
           <div class="admin-section-title">📑 Boleto — Descontos por Parcelas</div>
           <div class="admin-grid">
-            <div class="admin-field"><label>% Desconto 1x (30 dias)</label><input type="number" id="cfg_b1" step="0.5" min="0" max="50"></div>
+            <div class="admin-field"><label>% Desconto 1x (28 dias)</label><input type="number" id="cfg_b1" step="0.5" min="0" max="50"></div>
             <div class="admin-field"><label>% Desconto 2x</label><input type="number" id="cfg_b2" step="0.5" min="0" max="50"></div>
             <div class="admin-field"><label>% Desconto 3x</label><input type="number" id="cfg_b3" step="0.5" min="0" max="50"></div>
             <div class="admin-field"><label>% Desconto 4x</label><input type="number" id="cfg_b4" step="0.5" min="0" max="50"></div>
@@ -1076,7 +1076,7 @@ function calcCartao(){
 var B_MODO='uma',B_SET={},B_CANVAS=null,LOGO_IMG=null,B_CLI='novo';
 // ===== POLÍTICA DO BOLETO: cliente novo x antigo + vencimentos a cada 28 dias =====
 function entMinB(){return B_CLI==='novo'?Math.max(CFG.entMinNovo,CFG.entMin):CFG.entMin;}
-function planoOkB(i){return B_CLI!=='novo'||(i>=2&&i<=CFG.maxParcNovo);}   // cliente novo: sem 30 dias sem entrada, até 4x
+function planoOkB(i){return B_CLI!=='novo'||(i>=2&&i<=CFG.maxParcNovo);}   // cliente novo: sem 28 dias sem entrada, até 4x
 function vencDias(np){var d=[];for(var k=1;k<=np;k++)d.push(k*CFG.diasBoleto);return d;}
 function vencTxt(np){var d=vencDias(np);return d.length>1?d.slice(0,-1).join(', ')+' e '+d[d.length-1]+' dias':d[0]+' dias';}
 function setCliB(v){B_CLI=v;document.querySelectorAll('#b_cli_opts .seg-opt').forEach(function(b){b.classList.toggle('sel',b.getAttribute('data-v')===v);});
@@ -1095,8 +1095,8 @@ function escolherPlanoB(i){
   var s=document.getElementById('b_parcelas');s.value=String(i);if(i>1){var e=document.getElementById('b_entrada');if((parseFloat(e.value)||0)<entMinB())e.value=entMinB();}calcBoleto();}
 function planosB(total,pe){var out=[],maxN=Object.keys(CFG.b).length,fr=freteV('b');
   for(var i=1;i<=maxN;i++){if(!planoOkB(i))continue;var d=(CFG.b[i]||0)/100,vf=total-total*d,eb=i===1?0:Math.floor(total*pe),np=i===1?1:i-1,p=Math.round((vf-eb)/np);
-    // frete sem desconto: no 30 dias soma no pagamento único; nos parcelados soma na entrada
-    out.push({i:i,plano:i===1?'30 dias':i+'x boleto',desc:CFG.b[i]||0,dval:total*d,vf:vf+(i===1?fr:0),et:i===1?0:eb+fr,np:np,p:p,tot:i===1?vf+fr:eb+fr+p*np});}
+    // frete sem desconto: no 28 dias soma no pagamento único; nos parcelados soma na entrada
+    out.push({i:i,plano:i===1?'28 dias':i+'x boleto',desc:CFG.b[i]||0,dval:total*d,vf:vf+(i===1?fr:0),et:i===1?0:eb+fr,np:np,p:p,tot:i===1?vf+fr:eb+fr+p*np});}
   return out;}
 function listaB(todos,n){
   if(B_MODO==='todas')return todos;
@@ -1330,7 +1330,7 @@ function calcBoleto(){
 
   var pe=pctE/100;
   var peTab=n===1?Math.max(EMIN,parseFloat(eI.value)||EMIN)/100:pe;
-  var fr=freteV('b');   // na tabela/mensagem de todas as opções, 30 dias não zera a entrada dos outros planos
+  var fr=freteV('b');   // na tabela/mensagem de todas as opções, 28 dias não zera a entrada dos outros planos
   var desc=(CFG.b[n]||0)/100;
   var dv=total*desc;
   var fin=total-dv;                          // valor com desconto
@@ -1345,7 +1345,7 @@ function calcBoleto(){
 
   document.getElementById('b_kpis').innerHTML=
     '<div class="kpi"><div class="kpi-label">Valor c/ Desconto</div><div class="kpi-val c-blue">'+R$(fin)+'</div><div class="kpi-sub">economia: '+R$(dv)+'</div></div>'+
-    '<div class="kpi"><div class="kpi-label">'+(n===1?'Pgto 30 dias':'Entrada')+'</div><div class="kpi-val c-green">'+R$(n===1?fin:entReal)+'</div><div class="kpi-sub">'+(n===1?'Sem entrada':(pe*100).toFixed(0)+'% do valor bruto')+'</div></div>'+
+    '<div class="kpi"><div class="kpi-label">'+(n===1?'Pgto 28 dias':'Entrada')+'</div><div class="kpi-val c-green">'+R$(n===1?fin:entReal)+'</div><div class="kpi-sub">'+(n===1?'Sem entrada':(pe*100).toFixed(0)+'% do valor bruto')+'</div></div>'+
     '<div class="kpi"><div class="kpi-label">Restante em Parcelas</div><div class="kpi-val c-amber">'+R$(n===1?0:rest)+'</div><div class="kpi-sub">'+(n===1?'—':nP+'x de '+R$(parcReal))+'</div></div>'+
     '<div class="kpi" style="border-color:rgba(34,197,94,.3)"><div class="kpi-label">Total Efetivo Pago</div><div class="kpi-val c-green">'+R$(totalEfetivo)+'</div><div class="kpi-sub">entrada + parcelas reais</div></div>';
 
@@ -1358,8 +1358,8 @@ function calcBoleto(){
   if(vend){msgB+='\n_Vendedor: '+vend;if(cel)msgB+=' | '+cel;msgB+='_';}
   msgB+='\n\n'+pl+'\n';
   if(fr)msgB+='🚚 *Frete:* '+R$(fr)+(n>1?' (cobrado na entrada)':'')+'\n';
-  msgB+='\n✅ *'+(n===1?'Boleto para 30 dias':n+'x no boleto')+'* — total '+R$(totalEfetivo)+'\n';
-  if(n===1)msgB+='\n📌 *Pagamento em 30 dias:* '+R$(fin+fr);
+  msgB+='\n✅ *'+(n===1?'Boleto para 28 dias':n+'x no boleto')+'* — total '+R$(totalEfetivo)+'\n';
+  if(n===1)msgB+='\n📌 *Pagamento em 28 dias:* '+R$(fin+fr);
   else msgB+='\n📌 *Entrada:* '+R$(ent+fr)+'\n📌 *'+nP+' parcela'+(nP>1?'s':'')+' de:* '+R$(Math.round(parc))+'\n_Vencimentos: '+vencTxt(nP)+' após a entrada._';
   var todosB=planosB(total,peTab),listaMsg=listaB(todosB,n);
   if(B_MODO!=='uma'&&listaMsg.length>1){
@@ -1367,14 +1367,14 @@ function calcBoleto(){
     if(vend){msgB+='\n_Vendedor: '+vend;if(cel)msgB+=' | '+cel;msgB+='_';}
     msgB+='\n\n'+pl+'\n'+(fr?'🚚 *Frete:* '+R$(fr)+'\n💰 *Valor total (produtos + frete):* '+R$(total+fr)+'\n_Frete cobrado na entrada._\n':'');
     listaMsg.forEach(function(x){
-      msgB+='\n📌 *'+x.plano+'*: '+(x.i===1?R$(x.vf)+' em 30 dias':'entrada '+R$(x.et)+' + '+x.np+'x de '+R$(x.p))+' → total '+R$(x.tot);
+      msgB+='\n📌 *'+x.plano+'*: '+(x.i===1?R$(x.vf)+' em 28 dias':'entrada '+R$(x.et)+' + '+x.np+'x de '+R$(x.p))+' → total '+R$(x.tot);
     });
     if(listaMsg.some(function(x){return x.i>1;}))msgB+='\n\n_Boletos com vencimento a cada '+CFG.diasBoleto+' dias após a entrada ('+vencDias(3).join(', ')+'…)._';
   }
   msgB+=extrasStr('b');
   setMsg('b_msg',msgB);
   document.getElementById('b_escolha').innerHTML='<div class="esc-l">✅ Condição de pagamento escolhida</div>'
-    +'<div class="esc-plano">'+(n===1?'Boleto para 30 dias':n+'x no boleto')+'</div>'
+    +'<div class="esc-plano">'+(n===1?'Boleto para 28 dias':n+'x no boleto')+'</div>'
     +'<div class="esc-linhas">'+(n===1?'<div>Pagamento único de <b>'+R$(fin+fr)+'</b></div><div>sem entrada</div>'
       :'<div>Entrada de <b>'+R$(entReal)+'</b></div><div>+ '+nP+' parcela'+(nP>1?'s':'')+' de <b>'+R$(parcReal)+'</b></div>')+'</div>'
     +(n>1?'<div class="esc-venc">Vencimentos dos boletos: '+vencTxt(nP)+' após a entrada</div>':'')
@@ -1418,7 +1418,7 @@ function calcBoleto(){
       var diff=Math.abs(fin-totalEfetivo);
       notaEl.innerHTML='* "Total" = entrada + parcelas arredondadas (só você vê esta nota). '+(diff>0?'Diferença de '+R$(diff)+' em relação ao valor com desconto por arredondamento das parcelas.':'Sem diferença de arredondamento.');
     } else {
-      notaEl.innerHTML='* Pagamento único em 30 dias, sem entrada (não disponível para cliente novo).';
+      notaEl.innerHTML='* Pagamento único em 28 dias, sem entrada (não disponível para cliente novo).';
     }
   }
 }
@@ -1539,8 +1539,8 @@ function calcDRE(aba){
     var desc = (CFG.b[n]||0)/100;
     receita = total*(1-desc);
     taxa = receita * CFG.taxaBol/100;
-    descLabel = 'Boleto '+(n===1?'30 dias':n+'x')+' ('+(CFG.b[n]||0)+'% off)';
-    parcelasLabel = n===1?'30 dias':n+'x boleto';
+    descLabel = 'Boleto '+(n===1?'28 dias':n+'x')+' ('+(CFG.b[n]||0)+'% off)';
+    parcelasLabel = n===1?'28 dias':n+'x boleto';
   }
 
   if(total<=0){
